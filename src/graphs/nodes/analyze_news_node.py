@@ -33,6 +33,38 @@ def analyze_news_node(state: AnalyzeNewsInput, config: RunnableConfig, runtime: 
         logger.info("无原始资讯，跳过分析")
         return AnalyzeNewsOutput(analyzed_articles=[])
 
+    # 代码层面过滤：只保留专业医疗媒体来源
+    blocked_sources = [
+        "新浪", "sina", "finance.sina", "新浪看点", "新浪财经",
+        "同花顺", "10jqka",
+        "抖音", "baike",
+        "今日头条", "toutiao",
+        "搜狐", "sohu", "m.sohu",
+        "中华网", "china.com",
+        "凤凰网", "ifeng",
+        "东方财富", "eastmoney", "caifuhao",
+        "中证网", "cs.com.cn",
+        "网易", "163.com", "m.163.com",
+        "腾讯", "qq.com",
+        "百度", "baidu",
+        "企查查", "qcc.com",
+    ]
+    
+    filtered_articles: List[Dict] = []
+    for article in raw_articles:
+        source = article.get("site_name", "").lower()
+        url = article.get("url", "").lower()
+        # 检查来源和URL是否包含被屏蔽的关键词
+        is_blocked = any(keyword in source or keyword in url for keyword in blocked_sources)
+        if not is_blocked:
+            filtered_articles.append(article)
+    
+    logger.info(f"代码过滤：{len(raw_articles)} -> {len(filtered_articles)} 条（过滤掉非专业媒体）")
+    
+    if not filtered_articles:
+        logger.info("过滤后无有效资讯")
+        return AnalyzeNewsOutput(analyzed_articles=[])
+
     # 读取LLM配置
     cfg_file: str = os.path.join(os.getenv("COZE_WORKSPACE_PATH", ""), config["metadata"]["llm_cfg"])
     with open(cfg_file, "r", encoding="utf-8") as f:
@@ -46,8 +78,8 @@ def analyze_news_node(state: AnalyzeNewsInput, config: RunnableConfig, runtime: 
     up_tpl = Template(up_template)
     user_prompt: str = up_tpl.render(
         report_date=report_date,
-        articles=raw_articles,
-        article_count=len(raw_articles)
+        articles=filtered_articles,
+        article_count=len(filtered_articles)
     )
 
     # 调用LLM
