@@ -100,30 +100,67 @@ def send_feishu_node(state: SendFeishuInput, config: RunnableConfig, runtime: Ru
 def _build_card_message(report_text: str, report_date: str) -> Dict:
     """
     将早报文本转换为飞书卡片消息格式。
-    按双换行分段，每段作为一个markdown元素，主要分类间插入分隔线。
+    默认只显示今日概览和重点关注，详细内容折叠起来，点击展开。
     """
-    # 按双换行分割段落
-    sections: List[str] = report_text.split("\n\n")
-    elements: List[Dict] = []
+    # 解析早报内容，分离概览、重点关注和详细分类
+    overview_text: str = ""
+    focus_text: str = ""
+    detail_sections: List[str] = []
 
-    category_keywords = [
-        "【政策与监管】", "【行业动态】", "【技术与产品】",
-        "【竞争对手动态】", "【联影相关】", "今日重点关注"
-    ]
+    sections: List[str] = report_text.split("\n\n")
+    current_section_type: str = ""
 
     for section in sections:
         section_stripped: str = section.strip()
         if not section_stripped:
             continue
 
-        # 在分类标题前插入分隔线
-        is_category: bool = any(kw in section_stripped for kw in category_keywords)
-        if is_category and elements:
-            elements.append({"tag": "hr"})
+        if "今日概览" in section_stripped:
+            current_section_type = "overview"
+            overview_text = section_stripped
+        elif "今日重点关注" in section_stripped:
+            current_section_type = "focus"
+            focus_text = section_stripped
+        elif section_stripped.startswith("【"):
+            current_section_type = "detail"
+            detail_sections.append(section_stripped)
+        elif current_section_type == "detail":
+            # 继续添加到上一个分类
+            if detail_sections:
+                detail_sections[-1] += "\n\n" + section_stripped
 
+    # 构建飞书卡片元素
+    elements: List[Dict] = []
+
+    # 1. 今日概览（默认显示）
+    if overview_text:
         elements.append({
             "tag": "markdown",
-            "content": section_stripped
+            "content": overview_text
+        })
+
+    # 2. 分隔线
+    elements.append({"tag": "hr"})
+
+    # 3. 今日重点关注（默认显示）
+    if focus_text:
+        elements.append({
+            "tag": "markdown",
+            "content": focus_text
+        })
+
+    # 4. 详细内容（折叠）
+    if detail_sections:
+        # 将所有分类内容合并，用分隔线隔开
+        detail_content: str = "\n\n---\n\n".join(detail_sections)
+
+        # 使用飞书折叠语法
+        fold_markdown: str = f'<fold summary="👉 点击展开查看完整早报（{len(detail_sections)}个分类）">\n{detail_content}\n</fold>'
+
+        elements.append({"tag": "hr"})
+        elements.append({
+            "tag": "markdown",
+            "content": fold_markdown
         })
 
     # 兜底：如果解析为空，直接放全文
@@ -142,7 +179,7 @@ def _build_card_message(report_text: str, report_date: str) -> Dict:
             "header": {
                 "title": {
                     "tag": "plain_text",
-                    "content": f"\U0001f4cb \u533b\u7597\u884c\u4e1a\u6bcf\u65e5\u8d44\u8baf\u65e9\u62a5\uff5c{report_date}"
+                    "content": f"📋 医疗行业每日资讯早报｜{report_date}"
                 },
                 "template": "blue"
             },
