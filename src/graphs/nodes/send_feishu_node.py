@@ -156,29 +156,6 @@ def send_feishu_node(state: SendFeishuInput, config: RunnableConfig, runtime: Ru
             error_message=f"推送异常：{str(e)}"
         )
 
-    # 再发送完整版（如果有详细内容）
-    if detail_sections:
-        try:
-            with httpx.Client(timeout=30.0) as http_client:
-                resp = http_client.post(
-                    webhook_url,
-                    json=detail_card,
-                    headers={"Content-Type": "application/json"}
-                )
-
-                if resp.status_code == 200:
-                    resp_data: Dict = resp.json()
-                    code_val = resp_data.get("code", resp_data.get("StatusCode", -1))
-                    if isinstance(code_val, int) and code_val == 0:
-                        logger.info(f"飞书推送完整版成功")
-                    else:
-                        error_msg: str = resp_data.get("msg", "") or resp_data.get("StatusMessage", "未知错误")
-                        logger.warning(f"飞书推送完整版失败：{error_msg}")
-                else:
-                    logger.warning(f"飞书推送完整版HTTP错误：{resp.status_code}")
-        except Exception as e:
-            logger.warning(f"飞书推送完整版异常：{e}")
-
     logger.info(f"飞书推送完成，时间：{send_time}")
     return SendFeishuOutput(
         send_status="success",
