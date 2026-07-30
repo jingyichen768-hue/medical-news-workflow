@@ -40,11 +40,25 @@ def search_news_node(state: SearchNewsInput, config: RunnableConfig, runtime: Ru
         {"query": "医疗器械 新品发布 OR 融资 OR 合作 OR 战略", "count": 15, "desc": "市场动态"},
     ]
 
-    # 指定公众号搜索
-    wechat_group_1 = '"上海联影" OR "联影医疗" OR "国家药品监督管理局" OR "中国医疗器械行业协会" OR "医疗器械创新网" OR "器械之家"'
-    wechat_group_2 = '"动脉网" OR "健康界" OR "医谷" OR "医疗器械经销商联盟" OR "西门子医疗" OR "GE healthcare"'
-    search_queries.append({"query": f"{wechat_group_1} 医疗器械", "count": 20, "desc": "指定公众号文章(组1)"})
-    search_queries.append({"query": f"{wechat_group_2} 医疗健康", "count": 20, "desc": "指定公众号文章(组2)"})
+    # 指定公众号搜索（按相关性分组，避免单次查询过长）
+    wechat_groups: List[str] = [
+        # 组1：联影系 + 监管机构 + 行业媒体
+        '"上海联影" OR "联影医疗" OR "联影智融" OR "联影智能" OR "联心共振" OR "国家药品监督管理局"',
+        # 组2：行业协会 + 专业媒体
+        '"中国医疗器械行业协会" OR "医疗器械创新网" OR "器械之家" OR "赛柏蓝器械" OR "众成医械" OR "思宇MedTech"',
+        # 组3：行业媒体（续）
+        '"动脉网" OR "健康界" OR "医谷" OR "医疗器械经销商联盟" OR "CHC医疗传媒" OR "动脉生物制造"',
+        # 组4：国际企业 + 医械媒体
+        '"西门子医疗" OR "GE医疗" OR "GE healthcare" OR "飞利浦医疗科技" OR "MedTrend医趋势" OR "MedWorld器械世界"',
+        # 组5：商业/科技媒体（覆盖医疗报道）
+        '"36氪" OR "第一财经YiMagazine" OR "东软集团" OR "医疗器械商业评论" OR "医工研习社" OR "Meta MI"',
+        # 组6：综合媒体（偶尔覆盖医疗话题）
+        '"品牌星球Brandstar" OR "人物" OR "极昼工作室" OR "三联生活周刊" OR "HERMES" OR "GIADA"',
+        # 组7：其他
+        '"百达翡丽Patek Philippe" OR "Apple"',
+    ]
+    for i, group in enumerate(wechat_groups):
+        search_queries.append({"query": f"{group} 医疗", "count": 15, "desc": f"指定公众号文章(组{i+1})"})
 
     # 执行搜索
     client = SearchClient(ctx=ctx)
