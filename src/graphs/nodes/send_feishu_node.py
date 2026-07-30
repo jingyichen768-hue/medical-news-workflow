@@ -70,17 +70,28 @@ def send_feishu_node(state: SendFeishuInput, config: RunnableConfig, runtime: Ru
             if detail_sections:
                 detail_sections[-1] += "\n\n" + section_stripped
 
-    # 构建精简版卡片（今日概览 + 今日重点关注）
-    simple_elements: List[Dict] = []
+    # 构建完整版卡片（今日概览 + 所有分类详情 + 今日重点关注）
+    full_elements: List[Dict] = []
+    
+    # 添加今日概览
     if overview_text:
-        simple_elements.append({"tag": "markdown", "content": overview_text})
-    simple_elements.append({"tag": "hr"})
+        full_elements.append({"tag": "markdown", "content": overview_text})
+        full_elements.append({"tag": "hr"})
+    
+    # 添加所有分类详情
+    if detail_sections:
+        for section in detail_sections:
+            full_elements.append({"tag": "markdown", "content": section})
+            full_elements.append({"tag": "hr"})
+    else:
+        full_elements.append({"tag": "markdown", "content": "今日暂无详细资讯。"})
+        full_elements.append({"tag": "hr"})
+    
+    # 添加今日重点关注
     if focus_text:
-        simple_elements.append({"tag": "markdown", "content": focus_text})
-    if not simple_elements:
-        simple_elements.append({"tag": "markdown", "content": report_text})
+        full_elements.append({"tag": "markdown", "content": focus_text})
 
-    simple_card: Dict = {
+    full_card: Dict = {
         "msg_type": "interactive",
         "card": {
             "config": {"wide_screen_mode": True},
@@ -88,36 +99,16 @@ def send_feishu_node(state: SendFeishuInput, config: RunnableConfig, runtime: Ru
                 "title": {"tag": "plain_text", "content": f"📋 医疗行业每日资讯早报｜{report_date}"},
                 "template": "blue"
             },
-            "elements": simple_elements
+            "elements": full_elements
         }
     }
 
-    # 构建完整版卡片（所有分类详情）
-    detail_elements: List[Dict] = []
-    if detail_sections:
-        detail_content: str = "\n\n---\n\n".join(detail_sections)
-        detail_elements.append({"tag": "markdown", "content": detail_content})
-    else:
-        detail_elements.append({"tag": "markdown", "content": "今日暂无详细资讯。"})
-
-    detail_card: Dict = {
-        "msg_type": "interactive",
-        "card": {
-            "config": {"wide_screen_mode": True},
-            "header": {
-                "title": {"tag": "plain_text", "content": f"📖 完整早报详情｜{report_date}"},
-                "template": "green"
-            },
-            "elements": detail_elements
-        }
-    }
-
-    # 先发送精简版
+    # 发送完整版
     try:
         with httpx.Client(timeout=30.0) as http_client:
             resp = http_client.post(
                 webhook_url,
-                json=simple_card,
+                json=full_card,
                 headers={"Content-Type": "application/json"}
             )
 
@@ -125,10 +116,10 @@ def send_feishu_node(state: SendFeishuInput, config: RunnableConfig, runtime: Ru
                 resp_data: Dict = resp.json()
                 code_val = resp_data.get("code", resp_data.get("StatusCode", -1))
                 if isinstance(code_val, int) and code_val == 0:
-                    logger.info(f"飞书推送精简版成功")
+                    logger.info(f"飞书推送成功")
                 else:
                     error_msg: str = resp_data.get("msg", "") or resp_data.get("StatusMessage", "未知错误")
-                    logger.error(f"飞书推送精简版失败：{error_msg}")
+                    logger.error(f"飞书推送失败：{error_msg}")
                     return SendFeishuOutput(
                         send_status="failed",
                         send_time=send_time,
